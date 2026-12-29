@@ -1,0 +1,35 @@
+name: Build APK from ZIP
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          ZIP=$(find . -maxdepth 2 -iname 'GlassDemo*.zip' | sort -V | tail -n 1)
+          if [ -z "$ZIP" ]; then echo "::error::GlassDemo*.zip not found"; exit 1; fi
+          echo "Using $ZIP"
+          unzip -oq "$ZIP" -d unpacked
+          SETTINGS=$(find unpacked -name settings.gradle.kts | head -n 1)
+          if [ -z "$SETTINGS" ]; then echo "::error::settings.gradle.kts not found in zip"; exit 1; fi
+          echo "PROJECT=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Build
+        run: gradle -p "$PROJECT" :app:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassDemo-apk
+          path: ${{ env.PROJECT }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
